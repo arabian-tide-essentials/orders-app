@@ -5288,21 +5288,65 @@ let activeHandoverFilter = "ALL";
         });
       });
 
+      const brandByProduct = {};
+      const brandByBaseProduct = {};
+      catalog.forEach(c => {
+        if (c.name) {
+          const fullKey = String(c.name).trim().toLowerCase();
+          const bName = c.brand || "Menezes Alimento";
+          brandByProduct[fullKey] = bName;
+          const baseKey = fullKey.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+          if (baseKey && !brandByBaseProduct[baseKey]) {
+            brandByBaseProduct[baseKey] = bName;
+          }
+        }
+      });
+
+      function resolveBrandForItem(prodName, explicitBrand) {
+        const exp = String(explicitBrand || "").trim();
+        if (exp && BRANDS.includes(exp)) return exp;
+        const pKey = String(prodName || "").replace(/\s*\(x\d+\)\s*$/i, "").trim().toLowerCase();
+        if (brandByProduct[pKey]) return brandByProduct[pKey];
+        const baseKey = pKey.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+        if (brandByBaseProduct[baseKey]) return brandByBaseProduct[baseKey];
+        return "Menezes Alimento";
+      }
+
       const brandTotals = {
         "Arabian Tide Essentials": 0,
         "Menezes Alimento": 0,
         "RK Plated": 0
       };
+
       records.forEach(r => {
-        const items = (r.items && r.items.length)
-          ? r.items
-          : [{ product: r.product, brand: "Menezes Alimento", lineTotal: Number(r.totalAmount) || 0 }];
+        const amt = Number(r.totalAmount) || 0;
+        let items = Array.isArray(r.items) && r.items.length ? r.items : null;
+
+        if (!items && r.itemizedPrices) {
+          const parsed = String(r.itemizedPrices).split("|").map(seg => {
+            const m = seg.match(/^\s*(.+?)(?:\s*\[([^\]]+)\])?:.*?=\s*₹?([\d.,]+)/);
+            if (!m) return null;
+            return {
+              product: m[1].trim(),
+              brand: m[2] ? m[2].trim() : "",
+              lineTotal: Number(String(m[3]).replace(/,/g, "")) || 0
+            };
+          }).filter(Boolean);
+          if (parsed.length) items = parsed;
+        }
+
+        if (!items || !items.length) {
+          const prodStr = String(r.product || "").trim();
+          const b = resolveBrandForItem(prodStr, r.brand);
+          items = [{ product: prodStr, brand: b, lineTotal: amt }];
+        }
+
         items.forEach(it => {
-          const b = it.brand || "Menezes Alimento";
-          brandTotals[b] = (brandTotals[b] || 0) + (Number(it.lineTotal) || 0);
+          const b = resolveBrandForItem(it.product, it.brand);
+          const lineAmt = Number(it.lineTotal) || 0;
+          brandTotals[b] = (brandTotals[b] || 0) + lineAmt;
         });
       });
-
       const brandGridEl = document.getElementById("brandSalesSummaryGrid");
       if (brandGridEl) {
         brandGridEl.innerHTML = BRANDS.map(b => `
