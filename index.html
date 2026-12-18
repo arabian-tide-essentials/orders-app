@@ -2468,7 +2468,7 @@ Explore our freshly curated artisanal delicacies &amp; coastal treasures. Reply 
       const hydratedRemote = remoteOrders.map(r => {
         const itemsWithBrand = Array.isArray(r.items) ? r.items.map(it => ({
           ...it,
-          brand: it.brand || brandByProd[String(it.product || "").trim().toLowerCase()] || "Menezes Alimento"
+          brand: brandByProd[String(it.product || "").trim().toLowerCase()] || it.brand || "Menezes Alimento"
         })) : [];
         const localMatch = localOrders.find(lo =>
           (r.orderNo && lo.orderNo && String(lo.orderNo).trim() === String(r.orderNo).trim()) ||
@@ -5157,7 +5157,12 @@ let activeHandoverFilter = "ALL";
           : [{ product: r.product, brand: r.brand || "Menezes Alimento", quantity: r.quantity || 1, lineTotal: Number(r.totalAmount) || 0 }];
 
         items.forEach(it => {
-          const b = it.brand || "Menezes Alimento";
+          const pKey = String(it.product || "").replace(/\s*\(x\d+\)\s*$/i, "").trim().toLowerCase();
+          const baseKey = pKey.replace(/\s*\([^)]*\)\s*$/g, "").trim();
+          const catList = getCatalog();
+          const catMatch = catList.find(c => String(c.name || "").trim().toLowerCase() === pKey)
+            || catList.find(c => String(c.name || "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/g, "").trim() === baseKey);
+          const b = catMatch ? (catMatch.brand || "Menezes Alimento") : ((it.brand && BRANDS.includes(it.brand)) ? it.brand : "Menezes Alimento");
           const q = Number(it.quantity) || 0;
           const amt = Number(it.lineTotal) || 0;
           row.units += q;
@@ -5303,12 +5308,12 @@ let activeHandoverFilter = "ALL";
       });
 
       function resolveBrandForItem(prodName, explicitBrand) {
-        const exp = String(explicitBrand || "").trim();
-        if (exp && BRANDS.includes(exp)) return exp;
         const pKey = String(prodName || "").replace(/\s*\(x\d+\)\s*$/i, "").trim().toLowerCase();
         if (brandByProduct[pKey]) return brandByProduct[pKey];
         const baseKey = pKey.replace(/\s*\([^)]*\)\s*$/g, "").trim();
         if (brandByBaseProduct[baseKey]) return brandByBaseProduct[baseKey];
+        const exp = String(explicitBrand || "").trim();
+        if (exp && BRANDS.includes(exp)) return exp;
         return "Menezes Alimento";
       }
 
@@ -5347,6 +5352,7 @@ let activeHandoverFilter = "ALL";
           brandTotals[b] = (brandTotals[b] || 0) + lineAmt;
         });
       });
+
       const brandGridEl = document.getElementById("brandSalesSummaryGrid");
       if (brandGridEl) {
         brandGridEl.innerHTML = BRANDS.map(b => `
